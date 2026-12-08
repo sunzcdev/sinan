@@ -1,0 +1,22 @@
+# 节点名册（示例，按自己部署改）
+# 决策层放置用。实时状态由探针注入（本仓不含探针）。
+# 注意：路由工具已冻结，名册只作参考，不再维护；主业是 custom_decide。
+
+nodes:
+  - name: cloud
+    criteria: "云节点，境外。重计算、常驻服务、AI 推理首选。出口为机房 IP，不适合风控敏感场景。可直连境外服务。"
+    cost: "示例：免费层级"
+  - name: domestic
+    criteria: "国内轻量边缘节点。适合国内 webhook 接收、API 中转、轻量服务。上传带宽有限，不跑重进程、不跑常驻重型 agent。"
+    cost: "示例：付费"
+  - name: home
+    criteria: "自有小主机，硬件绑定：语音终端、USB 烧录、本地照片库必须在此跑。住宅 IP 出口最干净。通用计算不往这堆。国内家宽直连不了境外服务。"
+    cost: "自有"
+  - name: legacy
+    criteria: "境外节点，待审计——在审计完成前不派新任务。"
+    cost: "示例：付费"
+    paused: true
+  - name: relay
+    criteria: "中转层：SSH 跳板。小规格，不跑业务任务。"
+    cost: "内置"
+    paused: true

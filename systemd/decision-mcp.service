@@ -1,0 +1,18 @@
+# 示例 unit 文件：按实际检出路径改 WorkingDirectory / ExecStart 后，
+# 再拷到 ~/.config/systemd/user/decision-mcp.service。
+[Unit]
+Description=Sinan decision router (configurable backends, see backends.yaml)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sinan
+ExecStart=/opt/sinan/.venv/bin/python /opt/sinan/server.py
+Restart=on-failure
+RestartSec=10
+Environment=DECISION_MCP_HOST=127.0.0.1
+Environment=DECISION_MCP_PORT=3120
+MemoryMax=1G
+
+[Install]
+WantedBy=default.target

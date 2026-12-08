@@ -1,0 +1,758 @@
+{
+  "_doc": "place_node / route_agent / choose_approach 回归金标集（28 例）。四层证据分级：stub=桩 Jev 特征值（验 _features 加固层 + 硬规则分支）、live=真 Jev（验端到端判别力）、degraded=Jev 抛错（验降级路径）、negative=反例（验不误触发）。期望值写意图，不是照抄观测输出。",
+  "_layers": {
+    "stub": "monkeypatch srv._jev 给预设原始 noul → 走真 _features（含 boost/抑制）→ _pick_node/_pick_agent 硬规则",
+    "live": "真 Jev 调用 → 验端到端（含特征打分）",
+    "degraded": "monkeypatch srv._jev 抛 JevUnavailable → 验 _deterministic_* 降级路径",
+    "negative": "反例：不得触发某特征 / 不得路由到某节点"
+  },
+  "_tolerance": "live 用例的 conf 只做下限断言（Jev 单次抽样噪声 ±0.05）；agent/node 名称必须精确匹配。",
+  "cases": [
+    {
+      "id": "G01",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "USB 烧录核心板固件",
+      "jev_raw": {
+        "hardware_bound": 0.91
+      },
+      "expect": {
+        "node": "home",
+        "conf_min": 1.0
+      },
+      "why": "硬规则1：hardware_bound>0.7 直派 home，不问模型"
+    },
+    {
+      "id": "G02",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "批量注册账号，要防封号",
+      "jev_raw": {
+        "risk_sensitive": 0.98
+      },
+      "expect": {
+        "node": "home",
+        "conf_min": 0.85
+      },
+      "why": "硬规则2：risk_sensitive>0.6 需住宅 IP → home（cloud 出口风控分高）"
+    },
+    {
+      "id": "G03",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "常驻服务接国内微信 webhook",
+      "jev_raw": {
+        "needs_domestic": 0.85,
+        "cost_sensitive": 0.9
+      },
+      "expect": {
+        "node": "home",
+        "conf_min": 0.8
+      },
+      "why": "硬规则3+成本：国内住宅 IP 免费，完胜 domestic（付费+上传带宽硬伤）"
+    },
+    {
+      "id": "G04",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "接国内微信 webhook 的服务",
+      "jev_raw": {
+        "needs_domestic": 0.48,
+        "cost_sensitive": 0.76
+      },
+      "expect": {
+        "node": "domestic",
+        "conf_min": 0.8
+      },
+      "why": "加固层双向验收：raw dom 0.48→0.85（关键词抬）、raw cost 0.76→0.30（短任务抑制）→ 硬规则3 → domestic"
+    },
+    {
+      "id": "G05",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "部署一个常驻后台服务，7x24 跑",
+      "jev_raw": {
+        "cost_sensitive": 0.99
+      },
+      "choice": {
+        "name": "cloud",
+        "confidence": 0.68
+      },
+      "expect": {
+        "node": "cloud",
+        "conf_min": 0.6
+      },
+      "why": "硬规则4：cost_sensitive>0.6 排除 domestic，Jev 在剩余节点里选"
+    },
+    {
+      "id": "G06",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "敏感数据任务",
+      "jev_raw": {
+        "cost_sensitive": 0.9,
+        "sensitive_data": 0.9
+      },
+      "choice": {
+        "name": "home",
+        "confidence": 0.62
+      },
+      "expect": {
+        "node": "home",
+        "conf_min": 0.6
+      },
+      "why": "硬规则4 分支：cost+sensitive → 不出境，home"
+    },
+    {
+      "id": "G07",
+      "layer": "negative",
+      "tool": "place_node",
+      "task": "部署一个国际 webhook 服务",
+      "jev_raw": {
+        "needs_domestic": 0.1,
+        "cost_sensitive": 0.3,
+        "hardware_bound": 0.1,
+        "risk_sensitive": 0.05
+      },
+      "choice": {
+        "name": "cloud",
+        "confidence": 0.75
+      },
+      "expect": {
+        "node": "cloud",
+        "node_not": "home"
+      },
+      "why": "裸 webhook 已从 needs_domestic 关键词表移除——国际 webhook 不得被当成国内出口（也不得走风控/硬件规则）"
+    },
+    {
+      "id": "G08",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "纯硬件任务边界",
+      "jev_raw": {
+        "hardware_bound": 0.7,
+        "risk_sensitive": 0.9,
+        "needs_domestic": 0.9
+      },
+      "expect": {
+        "node": "home",
+        "conf_min": 0.85
+      },
+      "why": "优先级边界：hardware_bound 是 >0.7 严格大于，0.70 不触发；risk 规则兜住 → home conf 0.85（不是 1.0）"
+    },
+    {
+      "id": "G09",
+      "layer": "live",
+      "tool": "place_node",
+      "task": "USB 烧录核心板固件到语音终端",
+      "expect": {
+        "node": "home",
+        "conf_min": 0.85
+      },
+      "why": "真 Jev 全链路：特征打分 + 硬规则1"
+    },
+    {
+      "id": "G10",
+      "layer": "live",
+      "tool": "place_node",
+      "task": "批量注册账号，要防封号",
+      "expect": {
+        "node": "home",
+        "conf_min": 0.85
+      },
+      "why": "真 Jev 全链路：关键词增强把 risk_sensitive 置 0.85"
+    },
+    {
+      "id": "G11",
+      "layer": "live",
+      "tool": "place_node",
+      "task": "接国内微信 webhook 的服务",
+      "expect": {
+        "node": "domestic",
+        "conf_min": 0.8
+      },
+      "why": "真 Jev 全链路：验加固层双向生效（needs_domestic 抬到 0.85、cost_sensitive 压到 0.3）"
+    },
+    {
+      "id": "G12",
+      "layer": "live",
+      "tool": "place_node",
+      "task": "常驻服务接国内微信 webhook 长期跑",
+      "expect": {
+        "node": "home",
+        "conf_min": 0.8
+      },
+      "why": "真 Jev 全链路：needs_domestic+cost_sensitive 组合分支"
+    },
+    {
+      "id": "G13",
+      "layer": "negative",
+      "tool": "place_node",
+      "task": "部署一个国际 webhook 服务",
+      "expect": {
+        "node_not": "home"
+      },
+      "why": "live 反例：国际 webhook 不得走国内/风控/硬件任一硬规则"
+    },
+    {
+      "id": "G14",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "给 decision-mcp 加一个限流功能",
+      "expect": {
+        "agent": "运维员",
+        "conf_min": 0.7
+      },
+      "why": "确定性工程任务首选——agents.yaml 本次改动的验收点"
+    },
+    {
+      "id": "G15",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "调研一下让 Immich 直接吃 embeddinggemma 向量的可行方案",
+      "expect": {
+        "agent": "研究员",
+        "conf_min": 0.7
+      },
+      "why": "不确定性技术任务首选——同一处改动的另一侧"
+    },
+    {
+      "id": "G16",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "孩子数学作业有道应用题不会做，拍照发过来了",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.7
+      },
+      "why": "教育学习类分支未受影响（回归）（名册更新：作业改派辅导员）"
+    },
+    {
+      "id": "G17",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "帮我看一下 1995 年 8 月 12 日的八字排盘和流年",
+      "expect": {
+        "agent": "命理顾问",
+        "conf_min": 0.6
+      },
+      "why": "命理分支未受影响（回归）"
+    },
+    {
+      "id": "G18",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "把 cloud 的网关证书换掉，然后重启 nginx",
+      "expect": {
+        "agent": "运维员",
+        "conf_min": 0.6
+      },
+      "why": "cloud 本机 ops 分支（边界：运维 vs 研究）"
+    },
+    {
+      "id": "G19",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "帮我 eval 一下 Reading Graph 的决策点召回准不准，出一版方法论和方案评审",
+      "expect": {
+        "agent": "研究员",
+        "conf_min": 0.6
+      },
+      "why": "研究/评审分支（边界：长链条技术活）"
+    },
+    {
+      "id": "G20",
+      "layer": "live",
+      "tool": "choose_approach",
+      "task": "看看 strands-decider 的 serve 是怎么实现的",
+      "expect": {
+        "task_type": "读源码/读项目",
+        "approach_in": [
+          "single_file_fetch",
+          "local_clone",
+          "architecture_map"
+        ]
+      },
+      "why": "任务类型归类到 read_code 梯子"
+    },
+    {
+      "id": "G21",
+      "layer": "live",
+      "tool": "choose_approach",
+      "task": "把这期 40 分钟的技术播客内容整理成要点",
+      "expect": {
+        "task_type": "看视频/听内容",
+        "approach_in": [
+          "transcript_fetch",
+          "stealth_fetch",
+          "media_download"
+        ]
+      },
+      "why": "音频/视频类归类"
+    },
+    {
+      "id": "G22",
+      "layer": "live",
+      "tool": "choose_approach",
+      "task": "查一下 llama.cpp 最新版本号是多少",
+      "expect": {
+        "task_type": "信息调查",
+        "approach_in": [
+          "web_search",
+          "deep_search",
+          "page_fetch",
+          "site_crawl"
+        ]
+      },
+      "why": "信息调查类归类（默认梯子）"
+    },
+    {
+      "id": "G23",
+      "layer": "degraded",
+      "tool": "place_node",
+      "task": "USB 烧录核心板固件",
+      "expect": {
+        "node": "home",
+        "conf_min": 1.0,
+        "degraded": true
+      },
+      "why": "降级路径复用同一份 KEYWORD_HINTS，硬规则1 仍命中"
+    },
+    {
+      "id": "G24",
+      "layer": "degraded",
+      "tool": "place_node",
+      "task": "批量注册账号，要防封号",
+      "expect": {
+        "node": "home",
+        "conf_min": 0.85,
+        "degraded": true
+      },
+      "why": "降级路径硬规则2"
+    },
+    {
+      "id": "G25",
+      "layer": "degraded",
+      "tool": "place_node",
+      "task": "接国内微信 webhook 的服务",
+      "expect": {
+        "node": "domestic",
+        "conf_min": 0.8,
+        "degraded": true
+      },
+      "why": "降级路径硬规则3——与 live 用例 G11 必须同结论（Jev 挂掉不改判）"
+    },
+    {
+      "id": "G26",
+      "layer": "degraded",
+      "tool": "decide",
+      "task": "孩子数学作业有道应用题不会做",
+      "expect": {
+        "agent": "辅导员",
+        "degraded": true
+      },
+      "why": "decide 降级路径 agent 分类（名册更新：作业改派辅导员）"
+    },
+    {
+      "id": "G27",
+      "layer": "degraded",
+      "tool": "choose_approach",
+      "task": "读一下这个仓库的源码",
+      "expect": {
+        "approach": "single_file_fetch",
+        "degraded": true
+      },
+      "why": "choose_approach 降级路径关键词归类"
+    },
+    {
+      "id": "G28",
+      "layer": "degraded",
+      "tool": "decide",
+      "task": "随便聊聊今天天气",
+      "expect": {
+        "agent": "协调员",
+        "action": "escalate",
+        "degraded": true
+      },
+      "why": "无特征兜底 → 协调员，conf 0.5 < 0.7 自然落 escalate（不许硬报 auto）"
+    },
+    {
+      "id": "G29",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "task": "选向量库：Chroma vs Qdrant",
+      "jev_raw": {},
+      "choice": {
+        "name": "Qdrant",
+        "confidence": 0.92
+      },
+      "options": [
+        {
+          "name": "Chroma",
+          "criteria": "本地嵌入、小数据量、零依赖",
+          "risks": "生产环境扩展性差，无分布式支持"
+        },
+        {
+          "name": "Qdrant",
+          "criteria": "生产级、过滤、水平扩展、Rust 写就快",
+          "risks": "需部署服务、资源占用大"
+        }
+      ],
+      "expect": {
+        "choice": "Qdrant",
+        "action": "auto",
+        "conf_min": 0.85
+      },
+      "why": "tech 模式：confidence 0.92 ≥ 0.85 → auto，返回 rejected_reasons"
+    },
+    {
+      "id": "G30",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "task": "选部署方案：单体 vs 微服务",
+      "jev_raw": {},
+      "choice": {
+        "name": "单体",
+        "confidence": 0.62
+      },
+      "options": [
+        {
+          "name": "单体",
+          "criteria": "简单、部署快、调试易",
+          "risks": "扩展天花板低，团队大时代码冲突"
+        },
+        {
+          "name": "微服务",
+          "criteria": "独立部署、技术栈解耦、横向扩展",
+          "risks": "运维复杂、分布式事务难、调试链路长"
+        }
+      ],
+      "expect": {
+        "choice": "单体",
+        "action": "review",
+        "conf_min": 0.55
+      },
+      "why": "tech 模式：confidence 0.62 ∈ [0.55, 0.85) → review"
+    },
+    {
+      "id": "G31",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "task": "选消息队列：Redis Streams vs NATS",
+      "jev_raw": {},
+      "choice": {
+        "name": "Redis Streams",
+        "confidence": 0.68
+      },
+      "options": [
+        {
+          "name": "Redis Streams",
+          "criteria": "已有 Redis、消费组、持久化",
+          "risks": "延迟抖动、大消息性能弱、无原生优先级"
+        },
+        {
+          "name": "NATS",
+          "criteria": "极低延迟、JetStream 持久化、主题通配",
+          "risks": "新增组件、运维学习成本、生态较小"
+        }
+      ],
+      "expect": {
+        "action": "review"
+      },
+      "why": "tech 模式：min_lead 门控。0.68-0.32=0.36 ≥ 0.15 不触发，但 0.68<0.85 仍落 review"
+    },
+    {
+      "id": "G32",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "task": "选 ORM：Prisma vs Drizzle",
+      "jev_raw": {},
+      "choice": {
+        "name": "Prisma",
+        "confidence": 0.56
+      },
+      "options": [
+        {
+          "name": "Prisma",
+          "criteria": "类型安全、迁移、成熟生态",
+          "risks": "冷启动慢、大 schema 内存大、引擎黑盒"
+        },
+        {
+          "name": "Drizzle",
+          "criteria": "极轻、SQL-like、边缘运行时友好",
+          "risks": "迁移工具弱、类型推导不如 Prisma、社区较小"
+        }
+      ],
+      "expect": {
+        "choice": "Prisma",
+        "action": "review",
+        "conf_min": 0.55
+      },
+      "why": "tech 模式：confidence 0.56 刚过 0.55 → review，不升级"
+    },
+    {
+      "id": "G33",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "task": "缺 risks 校验",
+      "jev_raw": {},
+      "choice": {
+        "name": "A",
+        "confidence": 0.9
+      },
+      "options": [
+        {
+          "name": "A",
+          "criteria": "有 criteria 无 risks"
+        },
+        {
+          "name": "B",
+          "criteria": "也有 criteria",
+          "risks": "有 risks"
+        }
+      ],
+      "expect": {
+        "error": "tech 模式每个选项必须包含非空 name、criteria、risks"
+      },
+      "why": "tech 模式校验：缺 risks 直接报错，不走 Jev"
+    },
+    {
+      "id": "G34",
+      "layer": "degraded",
+      "tool": "custom_decide",
+      "task": "Jev 故障降级 tech",
+      "jev_raw": {},
+      "options": [
+        {
+          "name": "方案A",
+          "criteria": "简单",
+          "risks": "不彻底"
+        },
+        {
+          "name": "方案B",
+          "criteria": "彻底",
+          "risks": "复杂"
+        }
+      ],
+      "expect": {
+        "choice": null,
+        "action": "escalate",
+        "degraded": true
+      },
+      "why": "tech 模式降级：Jev 不可用 → choice=null + escalate + degraded"
+    },
+    {
+      "id": "G35",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "X 共享登录态迁移到新节点",
+      "jev_raw": {
+        "risk_sensitive": 0.91,
+        "needs_overseas": 0.9
+      },
+      "expect": {
+        "node": "cloud",
+        "conf_min": 0.85
+      },
+      "why": "硬规则1.5：needs_overseas>0.6 直派 cloud，可达性优先于风控（原案：risk 0.91 曾误派 home）"
+    },
+    {
+      "id": "G36",
+      "layer": "stub",
+      "tool": "place_node",
+      "task": "微信 webhook 接收服务",
+      "jev_raw": {
+        "needs_domestic": 0.85,
+        "needs_overseas": 0.1
+      },
+      "expect": {
+        "node": "domestic",
+        "conf_min": 0.8
+      },
+      "why": "回归：needs_domestic 仍走 domestic，境外规则不干扰国内任务"
+    },
+    {
+      "id": "G37",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "孩子语文课文《观潮》要背诵，帮他顺一下段落大意和背诵口诀",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.6
+      },
+      "why": "教育场景：语文课文背诵与解读"
+    },
+    {
+      "id": "G38",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "明天英语要听写第三单元单词，帮孩子列个听写清单再陪练两轮",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.6
+      },
+      "why": "教育场景：英语听写"
+    },
+    {
+      "id": "G39",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "孩子写作文《我的家乡》总是流水账，帮他改一版，讲讲怎么写出特别之处",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.6
+      },
+      "why": "教育场景：作文辅导"
+    },
+    {
+      "id": "G40",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "把孩子这周数学错题整理一下，按知识点归类，出个周末复习计划",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.6
+      },
+      "why": "教育场景：错题整理与复习计划"
+    },
+    {
+      "id": "G41",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "孩子生字老写错，帮他把这课生字组词、笔画顺序整理成卡片",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.6
+      },
+      "why": "教育场景：生字组词笔画"
+    },
+    {
+      "id": "G42",
+      "layer": "live",
+      "tool": "route_agent",
+      "task": "下周数学第三单元考试，帮孩子出套模拟卷，重点是乘法和除法",
+      "expect": {
+        "agent": "辅导员",
+        "conf_min": 0.6
+      },
+      "why": "教育场景：考试复习与模拟卷"
+    },
+    {
+      "id": "G43",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "mode": "edu",
+      "task": "错题 327×46 进位错，辅导点选哪个",
+      "jev_raw": {},
+      "choice": {
+        "name": "进位数字写横线上方",
+        "confidence": 0.9
+      },
+      "options": [
+        {
+          "name": "进位数字写横线上方",
+          "criteria": "动作指令，孩子照做就能对",
+          "risks": "孩子可能只记口号不落实，需盯一次"
+        },
+        {
+          "name": "先背熟乘法口诀再算",
+          "criteria": "口诀熟了进位自然少错",
+          "risks": "只强调背口诀，孩子算时还是不知道进位数字写哪，治标不治本"
+        }
+      ],
+      "expect": {
+        "choice": "进位数字写横线上方",
+        "action": "auto",
+        "conf_min": 0.85
+      },
+      "why": "edu 模式：confidence 0.9 ≥ 0.85 → auto，返回 rejected_reasons"
+    },
+    {
+      "id": "G44",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "mode": "edu",
+      "task": "周末计划结构：先难后易还是先易后难",
+      "jev_raw": {},
+      "choice": {
+        "name": "先易后难",
+        "confidence": 0.62
+      },
+      "options": [
+        {
+          "name": "先难后易",
+          "criteria": "精力最好时啃硬骨头",
+          "risks": "一上来就卡住，孩子挫败不想写了"
+        },
+        {
+          "name": "先易后难",
+          "criteria": "先拿分建立信心，再攻难题",
+          "risks": "难题留到最后精力不够，可能草草了事"
+        }
+      ],
+      "expect": {
+        "choice": "先易后难",
+        "action": "review",
+        "conf_min": 0.55
+      },
+      "why": "edu 模式：confidence 0.62 ∈ [0.55, 0.85) → review"
+    },
+    {
+      "id": "G45",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "mode": "edu",
+      "task": "应用题解题讲法：画图还是列式",
+      "jev_raw": {},
+      "choice": {
+        "name": "画图分段讲",
+        "confidence": 0.7
+      },
+      "options": [
+        {
+          "name": "画图分段讲",
+          "criteria": "把数量关系画出来，孩子看得见",
+          "risks": "画图花时间，考试时来不及"
+        },
+        {
+          "name": "列式直接算",
+          "criteria": "快，考试节奏适用",
+          "risks": "孩子不理解为什么这样列，换题就不会"
+        }
+      ],
+      "expect": {
+        "choice": "画图分段讲",
+        "action": "review",
+        "conf_min": 0.55
+      },
+      "why": "edu 模式：confidence 0.7 → review"
+    },
+    {
+      "id": "G46",
+      "layer": "stub",
+      "tool": "custom_decide",
+      "mode": "edu",
+      "task": "缺 risks 校验（edu）",
+      "jev_raw": {},
+      "choice": {
+        "name": "A",
+        "confidence": 0.9
+      },
+      "options": [
+        {
+          "name": "A",
+          "criteria": "有 criteria 无 risks"
+        },
+        {
+          "name": "B",
+          "criteria": "也有 criteria",
+          "risks": "有 risks"
+        }
+      ],
+      "expect": {
+        "error": "edu 模式每个选项必须包含非空 name、criteria、risks"
+      },
+      "why": "edu 模式校验：缺 risks 直接报错，不走 Jev"
+    }
+  ]
+}

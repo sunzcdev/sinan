@@ -1,0 +1,21 @@
+# 示例登记（按自己部署改）
+name: 'decision-mcp'
+node: 'example-node'
+run_method: 'systemd-user'
+unit: 'decision-mcp.service'
+compose: null
+port: 3120
+endpoint: 'http://127.0.0.1:3120/mcp'
+protocol: 'MCP'
+call_example: 'python3 decision-client.py health'
+healthcheck: 'scripts/healthcheck.sh'
+owner: 'your-name'
+rollback: null
+backup_location: null
+depends_on: []
+status: 'active'
+code_location: '<本仓检出路径>/server.py'
+backend_config: 'backends.yaml'
+default_backend: 'jev'
+fallback_chain: ['jev', 'decider-local', 'dots']
+notes: '决策路由器（后端可配置，默认 jev，见 backends.yaml）。'

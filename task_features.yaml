@@ -1,0 +1,62 @@
+# 任务特征清单（第一阶段 noul 分类用）
+# 这些问题的答案拼进第二阶段 choice 的 state 里
+#
+# 注意：cost_sensitive / risk_sensitive / needs_domestic / needs_overseas 四个特征
+# 在 server.py 主路径里额外做关键词增强（KEYWORD_HINTS），
+# 显式关键词命中即置 0.85，防止后端漏判或过判。提问与 criteria 也相应收紧。
+
+features:
+  - key: needs_gpu
+    question: "这个任务需要 GPU 吗？"
+    criteria_true: "需要 GPU 加速（模型推理、视频编码等）"
+    criteria_false: "纯 CPU 就够"
+  - key: sensitive_data
+    question: "任务涉及个人照片、隐私数据等敏感数据吗？"
+    criteria_true: "涉及敏感数据，优先不出内网/不出境"
+    criteria_false: "普通数据"
+  - key: urgent
+    question: "需要 1 小时内出结果吗？"
+    criteria_true: "很急，优先延迟最低的路径"
+    criteria_false: "不急，可排队、可等"
+  - key: hardware_bound
+    question: "任务必须碰硬件吗（USB 烧录、麦克风喇叭、本地照片库）？"
+    criteria_true: "硬件绑定，只能在绑定硬件的节点跑"
+    criteria_false: "纯软件，节点可挑"
+  - key: cost_sensitive
+    question: "这个任务是长期驻留或长时间连续运行的吗（连续数小时以上、常驻进程、批量大规模计算）？"
+    criteria_true: "长期驻留或连续长跑：常驻服务/daemon/7x24、长期批量处理、大规模训练、持续运行的后台进程"
+    criteria_false: "短任务或按需触发：单次脚本、一次性调用、webhook 请求处理、查询、分钟级批处理、即时响应"
+  - key: risk_sensitive
+    question: "这个任务涉及账号操作、自动化爬虫、或可能触发平台风控吗？"
+    criteria_true: "涉及账号/登录/注册/批量操作/爬虫/多开，IP 易被风控封禁，需要住宅 IP 出口"
+    criteria_false: "普通任务，无 IP 风控风险"
+  - key: needs_domestic
+    question: "这个任务的数据/请求必须经过中国大陆网络出口吗（接国内 webhook、调微信/支付宝/国内 API、需大陆 IP）？"
+    criteria_true: "必须国内出口：微信、支付宝、国内 webhook、国内 API/服务、需大陆 IP 才能访问的目标"
+    criteria_false: "不需要国内出口：国际 API、内网服务、通用任务"
+  - key: needs_overseas
+    question: "这个任务需要访问境外服务吗（X/Twitter、YouTube、Google、GitHub 等国内直连不了的服务）？"
+    criteria_true: "需要境外出口：X/Twitter、YouTube、Google、GitHub 等境外服务，国内家宽/国内机房直连不了"
+    criteria_false: "不需要境外出口：国内服务、内网服务、通用任务"
+
+# 置信度门槛（routing convention）
+thresholds:
+  auto: 0.9      # ≥0.9 直接执行
+  review: 0.7    # 0.7–0.9 给 LLM/人工看一眼
+  # <0.7 升级：LLM 细想或问用户
+
+# tech 模式专用阈值（custom_decide mode=tech）
+# 技术选型二选一：更严的门槛，避免 0.55-0.65 的「假置信」直接 auto
+tech_thresholds:
+  auto: 0.85     # ≥0.85 直接执行
+  review: 0.55   # 0.55–0.85 给 LLM/人工看一眼
+  # <0.55 升级
+tech_min_lead: 0.15  # 二级门控：头两名概率差 < 0.15 强制 review
+
+# edu 模式专用阈值（custom_decide mode=edu，教育决策：辅导点/计划结构/解题讲法/批改标准）
+# 与 tech 同构：二选一 + 学生视角，门槛不宜低于 tech（选错=学生听不懂）
+edu_thresholds:
+  auto: 0.85     # ≥0.85 直接执行
+  review: 0.55   # 0.55–0.85 给 LLM/人工看一眼
+  # <0.55 升级
+edu_min_lead: 0.15  # 二级门控：头两名概率差 < 0.15 强制 review

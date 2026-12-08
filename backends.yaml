@@ -1,0 +1,44 @@
+# 司南后端配置
+# 后端只认一套统一契约：System One 协议（POST /v1/systemone，body {model, state, questions}，
+# 返回 {answers: {...}}），或生成式 chat 兜底（OpenAI 式 /v1/chat/completions）。
+# server.py 不再认识任何一家后端的名字，只按名取这里的配置、按协议调、按返回裁决。
+# 换默认后端、改 fallback 链、加新后端，都只改这个文件，不改代码；改完重启服务生效。
+# 凭据只写落点、不写值：api_key_from 三种写法 none / env:VAR / file:PATH[:VAR]。
+# 推荐用环境变量给 key：export TYPESAFE_API_KEY=...（不要把 key 写进这个文件）。
+
+default_backend: jev
+fallback_chain: [jev, decider-local, dots]
+
+backends:
+  jev:
+    type: systemone
+    base_url: https://api.typesafe.ai/v1/systemone
+    model: jev-latest
+    # 模型名会变，所以它只许出现在这里，不许进代码。
+    api_key_from: env:TYPESAFE_API_KEY
+    key_env: TYPESAFE_API_KEY
+    timeout_s: 30
+
+  decider-local:
+    type: systemone
+    base_url: http://127.0.0.1:8000/v1/systemone
+    model: Mapika/decider-4b
+    api_key_from: none
+    timeout_s: 30
+    # 阈值有实测支撑：中文对照集 107 条上，decider-4b 与 Jev 的 top 答案一致率 69.2%，
+    # confidence ≥0.85 的自动化率 39.3%（Jev 基线 63.6%），故不作默认后端；
+    # 若作默认后端，auto 0.75、review 0.50 是实测折中点。常驻部署前须先封存权重与服务版本。
+    thresholds: {auto: 0.75, review: 0.5}
+
+  dots:
+    type: chat
+    base_url: http://127.0.0.1:8788/v1/chat/completions
+    model: deepseek-v4-flash
+    # 本地生成式兜底服务示例地址，按自己部署改。池子变了只改这一行，不改代码。
+    api_key_from: none
+    timeout_s: 60
+    # 生成式兜底，只作最后防线：置信度未校准，choice 最高 0.8（只到 review，永不 auto），
+    # noul 概率收进 [0.2, 0.8]。钳制值改这里，不改代码。
+    max_conf: 0.8
+    noul_lo: 0.2
+    noul_hi: 0.8

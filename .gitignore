@@ -1,0 +1,17 @@
+# 运行时
+__pycache__/
+*.pyc
+*.bak*
+*.bak-*
+*.orig-*
+*.tar.gz
+*.log
+node-status.json
+.golden-log/
+# 日志（在仓库上一级 decision-log/，本来就不在这里）
+*.jsonl
+# 测试报告（生成物，只留脚本和 cases）
+golden-report-*.json
+.venv/
+# 家里内部文件，永不进仓
+decision-positioning-*.json

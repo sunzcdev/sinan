@@ -1,0 +1,21 @@
+# 示例 unit 文件：只写好、不安装、不启用。
+# 注意（实测纠正）：decider.serve 的 HTTP 服务只走 bf16 权重（约 8.4GB），
+# GGUF Q4（约 2.7GB）走直接调用，不经过 decider.serve，两者不要混用。
+# 启用前须先核对 decider.serve 的实际入口与模型加载方式，跑通 POST /v1/systemone，
+# 再把本文件按实际路径改好、拷到 ~/.config/systemd/user/。
+# decider-4b 中文对照实测未达到默认后端标准，常驻启用前须先封存权重与服务版本。
+[Unit]
+Description=decider-4b local decision backend for Sinan (System One, localhost only)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sinan
+ExecStart=/home/user/.local/bin/uvicorn decider.serve:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=10
+Environment=DECIDER_MODEL=Mapika/decider-4b
+MemoryMax=6G
+
+[Install]
+WantedBy=default.target

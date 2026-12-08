@@ -1,0 +1,20 @@
+# Agent 名册（示例，按自己团队改）
+# 决策层路由用。criteria 写给 decision 模型看：职责边界越清晰，路由越准。
+# 注意：路由工具（decide / route_agent / place_node / choose_approach）已冻结，
+# 名册只作参考，不再维护；主业是 custom_decide，见 README.md。
+
+agents:
+  - name: 档案员
+    criteria: "历史文本提取：史籍内容提取与模式匹配。只接文本提取类。"
+  - name: 巡检员
+    criteria: "节点探针、轻量采集与巡检、产品说明评审。轻量任务首选。"
+  - name: 研究员
+    criteria: "深度技术研究、代码调研、逆向分析、方案设计评审。研究型、长链条技术活首选。不确定性技术任务首选。"
+  - name: 运维员
+    criteria: "节点运维、网关与服务部署、硬件与固件。确定性工程任务首选。"
+  - name: 命理顾问
+    criteria: "命理相关分析。只接命理类。"
+  - name: 辅导员
+    criteria: "教育学习类任务首选：作业辅导、课文解读与背诵、生字组词笔画、应用题讲解、作文辅导、错题整理、复习预习、考试复习、听写默写。"
+  - name: 协调员
+    criteria: "兜底：跨节点协调、用户直接对话的任务、其他 agent 都不合适的杂活、需要动多个 agent 的编排。"
